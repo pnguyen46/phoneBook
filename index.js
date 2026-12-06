@@ -48,6 +48,10 @@ let contact = [
     }
 ];
 
+app.get('/', (req,res) => {
+    res.send('<h1>Phone Book API</h1>');
+});
+
 app.get('/api/persons', (req,res) => {
     res.json(contact);
 });
