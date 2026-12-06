@@ -1,21 +1,19 @@
 const express = require('express');
 const morgan = require('morgan');
-const cors = require('cors');
 
 const app = express();
-const PORT = 3001;
+const PORT = process.env.PORT || 3001;
 
 const generateId = () => {
     const id = Math.floor(Math.random() * 100) + contact.length;
     return String(id);
-}
+};
 
 const generateError = ((res,error) => {
     return res.status(404).json(error);
 });
 
 app.use(express.json());
-app.use(cors());
 
 morgan.token('custom', (req,res) => {
     if(req.method === 'POST' && req.body && Object.keys(req.body).length > 0){
@@ -24,6 +22,7 @@ morgan.token('custom', (req,res) => {
 });
 
 app.use(morgan(':method :url :status :res[content-length] - :response-time ms :custom'));
+app.use(express.static('dist'));
 
 let contact = [
     { 
@@ -48,9 +47,6 @@ let contact = [
     }
 ];
 
-app.get('/', (req,res) => {
-    res.send('<h1>Phone Book API</h1>');
-});
 
 app.get('/api/persons', (req,res) => {
     res.json(contact);
