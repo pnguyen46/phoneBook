@@ -1,18 +1,29 @@
+require('dotenv').config();
+
 const express = require('express');
 const morgan = require('morgan');
+const Person = require('./models/person');
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.port;
 
-const generateId = () => {
-    const id = Math.floor(Math.random() * 100) + contact.length;
-    return String(id);
-};
+const unknownEndpoint = (req,res) => {
+    return res.status(404).send({ error: 'unknown endpoint' });
+}
 
-const generateError = ((res,error) => {
-    return res.status(404).json(error);
-});
+const errorHandler = (error, req, res, next) => {
+    console.error(error.message);
 
+    if(error.name === 'CastError'){
+        return res.status(400).send({ error: 'malformatted id' });
+    }else if(error.name === 'ValidationError'){
+        return res.status(400).json({ error: error.message })
+    }
+
+    next(error);
+}
+
+app.use(express.static('dist'));
 app.use(express.json());
 
 morgan.token('custom', (req,res) => {
@@ -22,80 +33,92 @@ morgan.token('custom', (req,res) => {
 });
 
 app.use(morgan(':method :url :status :res[content-length] - :response-time ms :custom'));
-app.use(express.static('dist'));
 
-let contact = [
-    { 
-      "id": "1",
-      "name": "Arto Hellas", 
-      "number": "040-123456"
-    },
-    { 
-      "id": "2",
-      "name": "Ada Lovelace", 
-      "number": "39-44-5323523"
-    },
-    { 
-      "id": "3",
-      "name": "Dan Abramov", 
-      "number": "12-43-234345"
-    },
-    { 
-      "id": "4",
-      "name": "Mary Poppendieck", 
-      "number": "39-23-6423122"
-    }
-];
-
-
-app.get('/api/persons', (req,res) => {
-    res.json(contact);
+app.get('/info', (req,res,next) => {
+    Person.find({})
+          .then(entries => {
+            if(entries){
+                const contactSize = entries.length;
+                const currentTime = new Date();
+                const displayData = `<div><p>Phonebook has info for ${contactSize} people</p><p>${currentTime}</p></div>`;
+                return res.send(displayData);
+            }else{
+                return res.status(404).end();
+            }
+          })
+          .catch(error => next(error));
 });
 
-app.get('/info', (req,res) => {
-    const contactSize = contact.length;
-    const currentTime = new Date();
-    const displayData = `<div><p>Phonebook has info for ${contactSize} people</p><p>${currentTime}</p></div>`;
-    res.send(displayData);
+app.get('/api/persons', (req,res,next) => {
+    Person.find({})
+          .then(entries => {
+            if(entries){
+                return res.json(entries);
+            }else{
+                return res.status(404).end();
+            }
+          })
+          .catch(error => next(error));
 });
 
-app.get('/api/persons/:id',(req,res) => {
+app.get('/api/persons/:id',(req,res,next) => {
     const id = req.params.id;
-    const entry = contact.find((person) => person.id === id);
-
-    if(entry){
-        res.json(entry);
-    }else{
-        res.status(404).end();
-    }
+    Person.findById(id)
+          .then(entry => {
+            if(entry){
+                return res.json(entry)
+            }else{
+                return res.status(404).end();
+            }
+          })
+          .catch(error => next(error));
 });
 
-app.delete('/api/persons/:id',(req,res) => {
+app.delete('/api/persons/:id',(req,res,next) => {
     const id = req.params.id;
-    contact = contact.filter(person => person.id !== id);
-
-    res.status(204).end();
+    Person.findByIdAndDelete(id)
+          .then(deletedPerson => {
+            if(deletedPerson){
+                return res.json(deletedPerson);
+            }else{
+                return res.status(404).end();
+            }
+          })
+          .catch(error => next(error));
 });
 
-app.post('/api/persons',(req,res) => {
-    const body = req.body;
-    const exist = contact.find(person => person.name === body.name);
+app.post('/api/persons',(req,res,next) => {
+    const { name, number } = req.body;
+    const entry = new Person({ name,number });
 
-    if(exist){
-        generateError(res,{error: 'name must be unique'});
-    }else if(!body.name || !body.number){
-        generateError(res,{error: 'name or number is missing'});
-    }else{
-        const entry = {
-            id:generateId(),
-            name:body.name,
-            number:body.number
-        };
-    
-        contact = contact.concat(entry);
-        res.json(entry);
-    }
+    Person.exists({ name })
+          .then(exist => {
+            if(exist){
+                return res.status(400).json({ error: "Name must be unique" });
+            }else{
+                return entry.save().then(savedEntry => res.json(savedEntry));
+            }
+          })
+          .catch(error => next(error));
 });
+
+app.put('/api/persons/:id',(req,res,next) => {
+    const id = req.params.id;
+    const { name, number } = req.body;
+
+    Person.findByIdAndUpdate(id, { name,number },{ returnDocument: 'after', runValidators: true})
+          .then(entry => {
+            if(entry){
+                return res.json(entry);
+            }else{
+                return res.status(404).end();
+            }
+          })
+          .catch(error => next(error));
+});
+
+app.use(unknownEndpoint);
+app.use(errorHandler);
 
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
