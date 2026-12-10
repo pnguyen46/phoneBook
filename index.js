@@ -5,7 +5,7 @@ const morgan = require('morgan');
 const Person = require('./models/person');
 
 const app = express();
-const PORT = process.env.port;
+const PORT = process.env.PORT;
 
 const unknownEndpoint = (req,res) => {
     return res.status(404).send({ error: 'unknown endpoint' });
